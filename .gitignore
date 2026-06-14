@@ -3,6 +3,7 @@
 *.gbc
 data/strings_*.c
 src/strings.h
+src/localized_strings.inc
 res/tiles/*
 src/tables.c
 .vscode/settings.json

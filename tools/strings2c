@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const namespaces = require('../assets/strings');
+const spanish = require('../assets/strings_es');
 
 /**
  * List of direct substitutions to perform on input strings. Makes it easy to
@@ -209,8 +210,16 @@ function encodeString(namespace, key, str, debugOn=false) {
     .replace(/[\\]n[ ]/g, '\\n');
 }
 
-function varName(ns, key) {
+function baseVarName(ns, key) {
   return `str_${ns}_${key}`;
+}
+
+function varName(ns, key, lang='en') {
+  return lang == 'en' ? baseVarName(ns, key) : `${baseVarName(ns, key)}_${lang}`;
+}
+
+function idName(ns, key) {
+  return `STR_${ns}_${key}`.toUpperCase();
 }
 
 function escapeString(s) {
@@ -231,6 +240,7 @@ function escapeString(s) {
 class Header {
   constructor () {
     this.variables = [];
+    this.ids = [];
   }
 
   get filename() {
@@ -242,7 +252,10 @@ class Header {
   }
 
   add(ns, key, value) {
-    this.variables.push({ varName: varName(ns, key), value })
+    const id = idName(ns, key);
+    this.ids.push({ id, ns, key });
+    this.variables.push({ varName: varName(ns, key, 'en'), value, lang: 'en' });
+    this.variables.push({ varName: varName(ns, key, 'es'), value: (spanish[ns] && spanish[ns][key]) || value, lang: 'es' });
   }
 
   extern(variable) {
@@ -268,12 +281,40 @@ class Header {
       ' */',
       `#ifndef ${this.headerConst}`,
       `#define ${this.headerConst}`,
+      '',
+      '#include <gb/gb.h>',
+      '',
+      'typedef enum StringId {',
+      this.ids.map(({ id }, i) => `  ${id} = ${i},`).join('\n'),
+      '  STR_COUNT',
+      '} StringId;',
+      '',
+      'typedef enum Language {',
+      '  LANGUAGE_ENGLISH,',
+      '  LANGUAGE_SPANISH,',
+      '} Language;',
+      '',
+      'extern Language current_language;',
+      'void localization_set_language(Language language) BANKED;',
+      'const char *localization_get(StringId id) BANKED;',
+      '',
       this.variables.map(v => this.extern(v)).join('\n'),
+      '',
+      '#ifndef LOCALIZATION_IMPLEMENTATION',
+      this.ids.map(({ id, ns, key }) => `#define ${baseVarName(ns, key)} localization_get(${id})`).join('\n'),
+      '#endif',
       '',
       '#endif',
       ''
     ].join('\n');
   }
+}
+
+class IncludeFile {
+  constructor() { this.ids = []; }
+  get path() { return path.resolve('src/', 'localized_strings.inc'); }
+  add(ns, key) { this.ids.push({ id: idName(ns, key), en: varName(ns, key, 'en'), es: varName(ns, key, 'es') }); }
+  get contents() { return this.ids.map(({ id, en, es }) => `#if defined(LOCALIZED_STRING_EN)\nLOCALIZED_STRING_EN(${id}, ${en}, ${es})\n#elif defined(LOCALIZED_STRING_ES)\nLOCALIZED_STRING_ES(${id}, ${en}, ${es})\n#endif`).join('\n'); }
 }
 
 class SourceFile {
@@ -294,7 +335,10 @@ class SourceFile {
 
   add(key, value) {
     const parsed = encodeString(this.name, key, value);
-    this.entries.push({ key, value, parsed });
+    this.entries.push({ key, value, parsed, lang: 'en' });
+    const esValue = (spanish[this.name] && spanish[this.name][key]) || value;
+    const esParsed = encodeString(this.name, key, esValue);
+    this.entries.push({ key, value: esValue, parsed: esParsed, lang: 'es' });
   }
 
   var(key) {
@@ -304,7 +348,7 @@ class SourceFile {
   def(entry) {
     const { key, value, parsed } = entry;
     return [
-      `const char ${this.var(key)}[] = "${parsed}";`,
+      `const char ${varName(this.name, key, entry.lang)}[] = "${parsed}";`,
     ].join('\n')
   }
 
@@ -331,16 +375,19 @@ function writeFile(path, contents, type) {
 
 function main() {
   const header = new Header();
+  const include = new IncludeFile();
   Object.keys(namespaces).forEach(name => {
     const { strings, bank } = namespaces[name];
     const source = new SourceFile(name, bank)
     Object.keys(strings).forEach(key => {
       header.add(name, key, strings[key]);
+      include.add(name, key);
       source.add(key, strings[key]);
     })
     writeFile(source.path, source.contents, 'source');
   });
   writeFile(header.path, header.contents, 'header');
+  writeFile(include.path, include.contents, 'include');
 }
 
 function testParse(str) {
