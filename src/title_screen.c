@@ -7,6 +7,7 @@
 #include "core.h"
 #include "hero_select.h"
 #include "sound.h"
+#include "strings.h"
 
 #define MAX_ANIMATION_SPRITES 20
 
@@ -390,6 +391,7 @@ void update_dragon_eyes(void) {
 typedef enum MainTitleState {
   MAIN_FIRE,
   MAIN_WAIT_FOR_INPUT,
+  MAIN_LANGUAGE_SELECT,
 } MainTitleState;
 
 
@@ -441,6 +443,7 @@ MainTitleState main_title_state;
 
 uint8_t flame_palette_idx;
 Timer flame_palette_timer;
+uint8_t language_cursor;
 
 void init_main_title(void) {
   move_win(0, 144);
@@ -472,13 +475,33 @@ void update_main_title(void) NONBANKED {
     update_smoke_animation();
 
     if (was_pressed(J_START)) {
+      core.load_font();
+      core.draw_text(VRAM_BACKGROUND_XY(5, 13), "LANGUAGE", 10);
+      core.draw_text(VRAM_BACKGROUND_XY(5, 15), "> ENGLISH", 10);
+      core.draw_text(VRAM_BACKGROUND_XY(5, 16), "  ESPANOL", 10);
+      language_cursor = LANGUAGE_ENGLISH;
+      main_title_state = MAIN_LANGUAGE_SELECT;
+      return;
+    }
+
+    break;
+  case MAIN_LANGUAGE_SELECT:
+    update_smoke_animation();
+
+    if (was_pressed(J_UP | J_DOWN | J_LEFT | J_RIGHT)) {
+      language_cursor ^= 1;
+      core.draw_text(VRAM_BACKGROUND_XY(5, 15), language_cursor == LANGUAGE_ENGLISH ? "> ENGLISH" : "  ENGLISH", 10);
+      core.draw_text(VRAM_BACKGROUND_XY(5, 16), language_cursor == LANGUAGE_SPANISH ? "> ESPANOL" : "  ESPANOL", 10);
+    }
+
+    if (was_pressed(J_A | J_START)) {
+      localization_set_language((Language)language_cursor);
       DISPLAY_OFF;
       clear_sprites();
       game_state = GAME_STATE_HERO_SELECT;
       init_hero_select();
       return;
     }
-
     break;
   }
 }

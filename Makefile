@@ -47,7 +47,7 @@ asset_dirs:
 tables: assets/tables.csv
 	$(TABLES2C)
 
-strings: assets/strings.js
+strings: assets/strings.js assets/strings_es.js
 	$(STRINGS2C)
 
 res/tiles/%.bin: assets/tiles/%.png
@@ -77,5 +77,5 @@ clean:
 	rm -f res/color_tables/*.bin res/color_tables/manifest.json
 	rm -f data/strings_*bank*.c
 	rm -f obj/*
-	rm -f src/strings.h
+	rm -f src/strings.h src/localized_strings.inc
 	rm -f src/tables.c
